@@ -174,7 +174,7 @@ def main():
     full = ROOT / "private/blocks.json"
     if full.exists():
         site = ROOT / "private/site"
-        shutil.copytree(DOCS, site, dirs_exist_ok=True)  # styles, scripts, fonts
+        shutil.copytree(DOCS, site, dirs_exist_ok=True, ignore=shutil.ignore_patterns("private"))  # styles, scripts, fonts
         data, fa, align_fa = json.loads(full.read_text()), ROOT / "private/fa.json", None
         if fa.exists():
             data["fa"] = json.loads(fa.read_text())["fa"]

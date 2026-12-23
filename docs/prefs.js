@@ -1,7 +1,8 @@
 // Applied before first paint. Settings live only in this browser.
+const prefix = window.storePrefix ?? "buddenbrooks.";
 window.store = {
-  get(k, d) { try { return JSON.parse(localStorage.getItem("buddenbrooks." + k)) ?? d } catch { return d } },
-  set(k, v) { try { localStorage.setItem("buddenbrooks." + k, JSON.stringify(v)) } catch {} },
+  get(k, d) { try { return JSON.parse(localStorage.getItem(prefix + k)) ?? d } catch { return d } },
+  set(k, v) { try { localStorage.setItem(prefix + k, JSON.stringify(v)) } catch {} },
 };
 window.applyPrefs = () => {
   const d = document.documentElement, edition = d.dataset.edition.split(" ");

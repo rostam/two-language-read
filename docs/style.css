@@ -1,6 +1,6 @@
 @font-face { font-family: Literata; src: url(fonts/literata.woff2) format("woff2"); font-weight: 200 900; font-display: swap }
 @font-face { font-family: Literata; src: url(fonts/literata-italic.woff2) format("woff2"); font-weight: 200 900; font-style: italic; font-display: swap }
-@font-face { font-family: Naskh; src: url(fonts/naskh.woff2) format("woff2"); font-weight: 400 700; font-display: swap } /* private edition only */
+@font-face { font-family: Naskh; src: url(fonts/naskh.woff2) format("woff2"); font-weight: 400 700; font-display: swap }
 @font-face { font-family: Fraktur; src: url(fonts/fraktur.woff2) format("woff2"); font-display: swap }
 
 /* The landscape room: white lacquer, tapestry green, yellow upholstery */
@@ -138,3 +138,12 @@ div.row.speaking { background: var(--wash); box-shadow: -1rem 0 0 var(--wash), 1
 /* German-only edition */
 [data-edition="de"] .chapter div.row { cursor: auto }
 [data-edition="de"] .index .row { grid-template-columns: 1fr; max-width: 42rem }
+
+/* Unlock page */
+.unlock { max-width: 28rem; padding-top: 15vh }
+.unlock h1 { font-weight: 400; font-size: 2rem; margin: 0 0 1.5rem }
+.unlock form { display: grid; gap: .6rem }
+.unlock input[type=password] { font: inherit; padding: .6rem .75rem; color: var(--ink); background: none; border: 1px solid var(--soft); border-radius: 3px }
+.unlock .check { display: flex; gap: .5rem; align-items: center }
+.unlock button { justify-self: start; min-height: 2.75rem; padding: 0 1.2rem; font-size: 1rem; background: var(--tapestry); color: var(--lacquer) }
+.unlock [role=status] { margin: 0; min-height: 1.6em }

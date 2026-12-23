@@ -14,7 +14,8 @@ if (!chapter) {
       s.textContent = `Continue at ${here.label}`;
     }
   };
-  addEventListener("pageshow", showProgress);
+  showProgress();
+  addEventListener("pageshow", showProgress); // also when returning with the Back button
 } else {
   const rows = [...document.querySelectorAll("div.row")];
 
