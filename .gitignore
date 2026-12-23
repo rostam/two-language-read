@@ -1,4 +1,5 @@
 __pycache__/
-# The English translation is probably still in copyright in Germany: never commit it
+# Translations are probably still in copyright in Germany: never commit them
 private/
 data/blocks.json
+*.pdf
