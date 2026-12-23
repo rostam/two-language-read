@@ -1,30 +1,29 @@
 // Reads the chapter aloud with the voices built into the browser or system.
 if (document.body.dataset.chapter && "speechSynthesis" in window) {
-  const synth = speechSynthesis, LANG = { de: "German", en: "English" };
+  const synth = speechSynthesis, LANG = { de: "German", en: "English", fa: "Persian" };
+  const root = document.documentElement, edition = root.dataset.edition.split(" ");
   const rows = [...document.querySelectorAll("div.row")];
-  let voices = [], queue = [], at = 0, playing = false, run = 0, current;
+  let voices = [], queue = [], at = 0, playing = false, run = 0, current, notice = "";
 
   const player = document.createElement("section");
   player.className = "player"; player.hidden = true; player.setAttribute("aria-label", "Read aloud");
   player.innerHTML = `<div class="seg"><button data-do="back" aria-label="Previous paragraph">Back</button><button data-do="play">Play</button><button data-do="skip" aria-label="Next paragraph">Skip</button></div>
-<label>Read <select data-set="speak"><option value="de,en">German, then English</option><option value="en,de">English, then German</option><option value="de">German only</option><option value="en">English only</option></select></label>
+<label>Read <select data-set="speak"><option value="shown">Languages shown, in turn</option>${edition.map(l => `<option value="${l}">${LANG[l]} only</option>`).join("")}</select></label>
 <label>Speed <select data-set="rate">${[.6, .7, .8, .9, 1, 1.1, 1.25, 1.5].map(r => `<option value="${r}">${r}×</option>`).join("")}</select></label>
-<label>German voice <select data-voice="de"></select></label><label>English voice <select data-voice="en"></select></label>
+${edition.map(l => `<label>${LANG[l]} voice <select data-voice="${l}"></select></label>`).join("")}
 <button data-do="close">Close</button><p role="status"></p>`;
   document.body.append(player);
   const $ = s => player.querySelector(s), say = t => { $("[role=status]").textContent = t };
   const speak = $("[data-set=speak]"), rate = $("[data-set=rate]");
-  speak.value = store.get("speak", { de: "de", en: "en" }[document.documentElement.dataset.view] ?? "de,en");
+  speak.value = store.get("speak", "shown");
+  if (speak.selectedIndex < 0) speak.value = "shown";
   rate.value = store.get("rate", 1);
 
-  if (document.documentElement.dataset.edition === "de") {
-    speak.value = "de";
-    speak.parentElement.hidden = $("[data-voice=en]").parentElement.hidden = true;
-  }
+  speak.parentElement.hidden = edition.length < 2;
 
   const loadVoices = () => {
     voices = synth.getVoices().filter(v => !v.name.includes("+")); // Linux lists novelty variants such as "German+Demonic"
-    for (const l in LANG) {
+    for (const l of edition) {
       const list = voices.filter(v => v.lang.toLowerCase().startsWith(l)), sel = $(`[data-voice=${l}]`);
       const score = v => /natural|premium|enhanced|neural/i.test(v.name) * 4 + /google|online|siri/i.test(v.name) * 2 + v.default;
       list.sort((a, b) => score(b) - score(a));
@@ -49,7 +48,7 @@ if (document.body.dataset.chapter && "speechSynthesis" in window) {
     for (const s of sentences) {
       let rest = s;
       while (rest.length > 220) {
-        const cut = Math.max(...[", ", "; ", ": ", " – ", "—"].map(c => { const i = rest.lastIndexOf(c, 200); return i < 60 ? -1 : i + c.length }));
+        const cut = Math.max(...[", ", "; ", ": ", " – ", "—", "، ", "؛ "].map(c => { const i = rest.lastIndexOf(c, 200); return i < 60 ? -1 : i + c.length }));
         const n = cut > 0 ? cut : rest.lastIndexOf(" ", 200) + 1 || 200;
         spans.push([pos, pos += n]); rest = rest.slice(n);
       }
@@ -62,8 +61,14 @@ if (document.body.dataset.chapter && "speechSynthesis" in window) {
       return { text: text.slice(a, b).replace(/\u2060/g, "").trim(), range };
     });
   };
+  const voiceOf = l => voices.find(v => v.voiceURI === $(`[data-voice=${l}]`).value);
   const build = () => {
-    queue = rows.flatMap((row, r) => row.offsetHeight ? speak.value.split(",").flatMap(lang =>
+    const shown = root.dataset.langs.split(" ");
+    if (root.dataset.swap === "1") shown.reverse();
+    const want = speak.value === "shown" ? shown : [speak.value], missing = want.filter(l => !voiceOf(l)).map(l => LANG[l]);
+    const spoken = want.filter(voiceOf);
+    notice = missing.length ? `This browser has no ${missing.join(" or ")} voice${spoken.length ? ", so it is skipped" : ""}. Add one in your system’s speech settings, or try this page in Microsoft Edge.` : "";
+    queue = rows.flatMap((row, r) => row.offsetHeight ? spoken.flatMap(lang =>
       [...row.querySelectorAll(`:scope > .${lang} p`)].flatMap(p => pieces(p, lang).map(x => ({ ...x, r, lang })))) : []);
   };
   const seek = r => { const i = queue.findIndex(q => q.r >= r); at = i < 0 ? queue.length : i };
@@ -81,13 +86,8 @@ if (document.body.dataset.chapter && "speechSynthesis" in window) {
   const next = id => {
     if (id !== run) return;
     const q = queue[at];
-    if (!q) { halt(); mark(); say("End of the chapter."); return }
-    const voice = voices.find(v => v.voiceURI === $(`[data-voice=${q.lang}]`).value);
-    if (!voice) {
-      halt(); mark(q);
-      say(`This browser has no ${LANG[q.lang]} voice. Add one in your system’s speech settings, or open this page in Chrome or Edge.`);
-      return;
-    }
+    if (!q) { halt(); mark(); say(queue.length ? "End of the chapter." : notice); return }
+    const voice = voiceOf(q.lang);
     mark(q);
     const u = current = new SpeechSynthesisUtterance(q.text); // kept in "current" so it is not garbage-collected
     u.voice = voice; u.lang = voice.lang; u.rate = +rate.value;
@@ -95,7 +95,7 @@ if (document.body.dataset.chapter && "speechSynthesis" in window) {
     u.onerror = e => { if (id === run) { halt(); say(`The voice “${voice.name}” stopped (${e.error}). Press Play to try again, or choose another voice.`) } };
     synth.speak(u);
   };
-  const play = () => { halt(); say(""); playing = true; $("[data-do=play]").textContent = "Pause"; next(run) };
+  const play = () => { halt(); build(); say(notice); playing = true; $("[data-do=play]").textContent = "Pause"; next(run) };
   const open = r => { player.hidden = false; document.body.classList.add("listening"); loadVoices(); build(); seek(r); play() };
   const close = () => { halt(); mark(); player.hidden = true; document.body.classList.remove("listening") };
 
@@ -107,6 +107,7 @@ if (document.body.dataset.chapter && "speechSynthesis" in window) {
       if (at >= queue.length) at = 0;
       return play();
     }
+    if (!queue.length) return;
     const r = queue[Math.min(at, queue.length - 1)].r;
     if (act === "skip") seek(r + 1);
     else seek(queue.findLast(q => q.r < r)?.r ?? 0);
@@ -129,9 +130,9 @@ if (document.body.dataset.chapter && "speechSynthesis" in window) {
     b.addEventListener("click", e => { e.stopPropagation(); open(r) });
     row.append(b);
   });
-  // Switching between one and two languages changes which paragraphs are on the page
+  // Changing languages changes what there is to read
   document.querySelector(".tools").addEventListener("click", e => {
-    if (!e.target.dataset.view || player.hidden) return;
+    if (!(e.target.dataset.lang || e.target.dataset.act === "swap") || player.hidden) return;
     const r = queue[at]?.r ?? 0; build(); seek(r); if (playing) play();
   });
   addEventListener("pagehide", close);

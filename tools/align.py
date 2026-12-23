@@ -1,19 +1,23 @@
 """Align paragraphs of both editions, chapter by chapter.
 
-usage: align.py BLOCKS_JSON OUT_JSON   (needs: pip install fastembed numpy)
+usage: align.py BLOCKS_JSON OUT_JSON [LANG]   (needs: pip install fastembed numpy)
+
+BLOCKS_JSON holds the German "de" and the translation LANG (default "en"). Rows in
+OUT_JSON are [translation paragraphs, german paragraphs, similarity]. Sentence vectors
+are cached beside BLOCKS_JSON; THREADS limits the processor cores used.
 
 Sentences are embedded with a multilingual model; a monotone dynamic programme
 then picks the best sequence of beads (1:1, 1:n, n:1, 2:2, 1:0, 0:1). Text order
 is never changed and no paragraph is dropped.
 """
-import json, re, sys
+import hashlib, json, os, pathlib, re, sys
 import numpy as np
 
 MODEL = "sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2"
 TAU = 0.30     # similarity below which leaving paragraphs unpaired is better
 MERGE = 0.10   # cost per extra paragraph in a bead
 BEADS = [(1, 0), (0, 1), (2, 2), (2, 3), (3, 2)] + [(1, n) for n in range(1, 7)] + [(n, 1) for n in range(2, 7)]
-SPLIT = re.compile(r"(?<=[.!?…:;])[»«“”’\"›‹)]*\s+")
+SPLIT = re.compile(r"(?<=[.!?…:;؟؛])[»«“”’\"›‹)]*\s+")
 
 
 def sentences(t):
@@ -60,27 +64,38 @@ def align(E, D, le, ld):
     return rows[::-1]
 
 
-def main():
+def vectors(chapters, cache):
+    """Per chapter: array of length-weighted sentence vectors, one row per paragraph."""
     from fastembed import TextEmbedding
-    data = json.load(open(sys.argv[1]))
     sents, owner = [], []
-    for l in ("en", "de"):
-        for c, ch in enumerate(data[l]):
-            for p, b in enumerate(ch["blocks"]):
-                for s in sentences(b["t"]):
-                    sents.append(s); owner.append((l, c, p))
-    order = sorted(range(len(sents)), key=lambda k: len(sents[k]))  # less padding
-    vec = np.zeros((len(sents), 384), np.float32)
-    for k, v in zip(order, TextEmbedding(MODEL).embed([sents[k] for k in order], batch_size=64)):
-        vec[k] = v / np.linalg.norm(v)
-    print("sentences", len(sents))
-    P = {l: [np.zeros((len(c["blocks"]), 384)) for c in data[l]] for l in ("en", "de")}
-    for k, (l, c, p) in enumerate(owner):
-        P[l][c][p] += vec[k] * len(sents[k])
-    out = []
-    for c in range(len(data["en"])):
-        L = [np.array([len(b["t"]) for b in data[l][c]["blocks"]], float) for l in ("en", "de")]
-        out.append(align(P["en"][c], P["de"][c], *L))
+    for c, ch in enumerate(chapters):
+        for p, b in enumerate(ch["blocks"]):
+            for s in sentences(b["t"]):
+                sents.append(s); owner.append((c, p))
+    key = hashlib.sha256("\n".join([MODEL] + sents).encode()).hexdigest()[:16]
+    f = cache / f"vectors-{key}.npy"
+    if f.exists():
+        vec = np.load(f)
+    else:
+        order = sorted(range(len(sents)), key=lambda k: len(sents[k]))  # less padding
+        vec = np.zeros((len(sents), 384), np.float32)
+        model = TextEmbedding(MODEL, threads=int(os.environ.get("THREADS", os.cpu_count() // 2)))
+        for k, v in zip(order, model.embed([sents[k] for k in order], batch_size=32)):
+            vec[k] = v / np.linalg.norm(v)
+        np.save(f, vec)
+    out = [np.zeros((len(ch["blocks"]), 384)) for ch in chapters]
+    for k, (c, p) in enumerate(owner):
+        out[c][p] += vec[k] * len(sents[k])
+    return out
+
+
+def main():
+    src, lang = pathlib.Path(sys.argv[1]), (sys.argv[3:] or ["en"])[0]
+    data = json.loads(src.read_text())
+    T, D = data[lang], data["de"]
+    vt, vd = vectors(T, src.parent), vectors(D, src.parent)
+    size = lambda ch: np.array([len(b["t"]) for b in ch["blocks"]], float)
+    out = [align(vt[c], vd[c], size(T[c]), size(D[c])) for c in range(len(D))]
     json.dump(out, open(sys.argv[2], "w"))
 
 

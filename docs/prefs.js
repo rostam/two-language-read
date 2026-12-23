@@ -4,11 +4,14 @@ window.store = {
   set(k, v) { try { localStorage.setItem("buddenbrooks." + k, JSON.stringify(v)) } catch {} },
 };
 window.applyPrefs = () => {
-  const d = document.documentElement;
-  const both = d.dataset.edition === "both";
-  d.dataset.view = both ? store.get("view", "both") : "de";
-  d.dataset.swap = both ? store.get("swap", 0) : 0;
+  const d = document.documentElement, edition = d.dataset.edition.split(" ");
+  const saved = store.get("langs", []);
+  let langs = edition.filter(l => saved.includes(l));
+  if (!langs.length) langs = edition.includes("fa") ? ["de", "fa"] : edition.slice(0, 2);
+  const swap = langs.length > 1 && store.get("swap", 0) ? 1 : 0;
+  Object.assign(d.dataset, { langs: langs.join(" "), count: langs.length, swap, lead: swap ? langs.at(-1) : langs[0] });
   d.dataset.theme = store.get("theme", matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
   d.style.setProperty("--size", store.get("size", 1));
+  d.style.setProperty("--cols", langs.length);
 };
 applyPrefs();

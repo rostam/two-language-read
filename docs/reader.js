@@ -34,14 +34,14 @@ if (!chapter) {
 
   // Paragraph peeking in single-language view
   const toggle = r => {
-    if (root.dataset.view === "both") return;
+    if (root.dataset.count !== "1") return;
     r.querySelector(".peek").setAttribute("aria-expanded", r.classList.toggle("open"));
   };
   rows.forEach(r => {
-    if (r.matches(".no-de, .no-en")) return;
+    if ([...r.querySelectorAll(":scope > [lang]")].filter(c => c.firstElementChild).length < 2) return;
     const b = document.createElement("button");
     b.className = "peek"; b.textContent = "+"; b.setAttribute("aria-expanded", "false");
-    b.setAttribute("aria-label", "Show this paragraph in the other language");
+    b.setAttribute("aria-label", "Show the translation of this paragraph");
     r.prepend(b);
     r.addEventListener("click", () => { if (getSelection().isCollapsed) toggle(r) });
   });
@@ -50,16 +50,21 @@ if (!chapter) {
   const tools = document.querySelector(".tools");
   tools.hidden = false;
   const sync = () => {
-    tools.querySelectorAll("[data-view]").forEach(b => b.setAttribute("aria-pressed", b.dataset.view === root.dataset.view));
+    const langs = root.dataset.langs.split(" ");
+    tools.querySelectorAll("[data-lang]").forEach(b => b.setAttribute("aria-pressed", langs.includes(b.dataset.lang)));
     const swap = tools.querySelector("[data-act=swap]");
-    if (swap) swap.hidden = root.dataset.view !== "both";
+    if (swap) swap.hidden = langs.length < 2;
     tools.querySelector("[data-act=theme]").textContent = root.dataset.theme === "dark" ? "Light" : "Dark";
   };
   tools.addEventListener("click", e => {
     const b = e.target.closest("button"); if (!b) return;
     const size = store.get("size", 1), act = b.dataset.act;
     keepPlace(() => {
-      if (b.dataset.view) store.set("view", b.dataset.view);
+      if (b.dataset.lang) {
+        const langs = root.dataset.langs.split(" "), l = b.dataset.lang;
+        const next = langs.includes(l) ? langs.filter(x => x !== l) : [...langs, l];
+        if (next.length) store.set("langs", next);
+      }
       if (act === "swap") store.set("swap", root.dataset.swap === "1" ? 0 : 1);
       if (act === "theme") store.set("theme", root.dataset.theme === "dark" ? "light" : "dark");
       if (act === "smaller") store.set("size", Math.max(.8, +(size - .1).toFixed(1)));

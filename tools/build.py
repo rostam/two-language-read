@@ -1,7 +1,8 @@
 """Render the site. Standard library only.
 
 docs/          public, German only, from data/german.json
-private/site/  both languages, only if private/blocks.json exists (never committed)
+private/site/  with the translations found in private/ (never committed):
+               English from blocks.json, Persian from fa.json and align-fa.json
 """
 import html, json, pathlib, shutil
 
@@ -36,15 +37,12 @@ HEAD = """<!doctype html>
 """
 
 
-INTRO = {
-    True: "Thomas Mann’s novel in German, with H. T. Lowe-Porter’s English beside it, paragraph by paragraph.",
-    False: "Thomas Mann’s novel in German, chapter by chapter, to read or to listen to.",
-}
-PG = 'German text from <a href="https://www.gutenberg.org/ebooks/34811">Project Gutenberg</a>'
+FA_ORD = "اول دوم سوم چهارم پنجم ششم هفتم هشتم نهم دهم یازدهم دوازدهم سیزدهم چهاردهم پانزدهم".split()
+LANGS = {"de": "German", "en": "English", "fa": "Persian"}
 SOURCES = {
-    True: PG + ', English from <a href="https://standardebooks.org/ebooks/thomas-mann/buddenbrooks/h-t-lowe-porter">Standard Ebooks</a>. '
-          "Paragraphs were matched by software, so a few pairs may be off. Where one side is empty, no counterpart was found in the other edition.",
-    False: PG + ".",
+    "de": 'German text from <a href="https://www.gutenberg.org/ebooks/34811">Project Gutenberg</a>.',
+    "en": 'English translation by H. T. Lowe-Porter from <a href="https://standardebooks.org/ebooks/thomas-mann/buddenbrooks/h-t-lowe-porter">Standard Ebooks</a>.',
+    "fa": "Persian translation by Ali-Asghar Haddad, read from a scan by software, so some words are misread and footnotes are left out.",
 }
 
 
@@ -59,41 +57,68 @@ def rows(c, rs):
     return rs
 
 
-EN_HEAD = '<span class="en"><span>Part {}</span><span class="big">Chapter {}</span></span>'
-HINT = '<p class="hint">Select a paragraph to see it in the other language.</p>'
-VIEW = '''<div class="seg" role="group" aria-label="Languages shown">
-<button data-view="de">German</button><button data-view="both">Both</button><button data-view="en">English</button>
-</div>
-<button data-act="swap" class="swap">Swap sides</button>
-'''
+def join(en_rows, fa_rows, n):
+    """Combine two alignments to the same n German paragraphs into {de, en, fa} rows."""
+    group = list(range(n))  # first German paragraph of the row each one belongs to
+    for r in en_rows + fa_rows:
+        if r[1]:
+            lo = min(group[d] for d in r[1])
+            touched = {group[d] for d in r[1]}
+            group = [lo if g in touched else g for g in group]
+    out = {g: {"de": [d for d in range(n) if group[d] == g], "en": [], "fa": []} for g in set(group)}
+    for lang, rs in (("en", en_rows), ("fa", fa_rows)):
+        last = -1
+        for ids, de in rs:
+            if de:
+                out[group[de[0]]][lang] += ids
+                last = de[-1]
+            elif 0 <= last < n - 1 and group[last] == group[last + 1]:
+                out[group[last]][lang] += ids  # inside a merged row
+            else:
+                out.setdefault(last + (.5 if lang == "en" else .6), {"de": [], "en": [], "fa": []})[lang] += ids
+    return [out[k] for k in sorted(out)]
 
 
 def cell(lang, blocks, ids):
     ps = "".join(f'<p{" class=verse" if blocks[i]["k"] == "verse" else ""}>{blocks[i]["h"]}</p>' for i in ids)
-    return f'<div class="{lang}" lang="{lang}">{ps}</div>'
+    return f'<div class="{lang}" lang="{lang}"{" dir=rtl" if lang == "fa" else ""}>{ps}</div>'
 
 
-def build(data, out_dir):
-    both = "en" in data
-    data = {"en": [{"blocks": []} for _ in data["de"]], **data}
-    head = lambda title: HEAD.format(title=title, edition="both" if both else "de", about=(
-        "Thomas Mann's Buddenbrooks in German and English, side by side, paragraph by paragraph." if both
+def build(data, out_dir, align_fa=None):
+    langs = [l for l in LANGS if l in data]
+    many = len(langs) > 1
+    names = " and ".join(filter(None, [", ".join(LANGS[l] for l in langs[:-1]), LANGS[langs[-1]]]))
+    head = lambda title: HEAD.format(title=title, edition=" ".join(langs), about=(
+        f"Thomas Mann's Buddenbrooks in {names}, side by side, paragraph by paragraph." if many
         else "Thomas Mann's Buddenbrooks in German, with read-aloud."))
-    pair = lambda de, en, d, e: cell("de", de, d) + (cell("en", en, e) if both else "")
+    cells = lambda c, row: "".join(cell(l, data[l][c]["blocks"], row[l]) for l in langs)
+    intro = (f"Thomas Mann’s novel in {names}, side by side, paragraph by paragraph." if many
+             else "Thomas Mann’s novel in German, chapter by chapter, to read or to listen to.")
+    sources = " ".join(SOURCES[l] for l in langs) + (
+        " Paragraphs were matched by software, so a few pairs may be off. Where one side is empty, no counterpart was found." if many else "")
+    choose = "".join(f'<button data-lang="{l}">{LANGS[l]}</button>' for l in langs)
+    view = (f'<div class="seg" role="group" aria-label="Languages shown">{choose}</div>\n'
+            '<button data-act="swap" class="swap">Swap sides</button>\n') if many else ""
     al = json.loads((ROOT / "data/align.json").read_text())
     chs = [(c["part"], c["ch"]) for c in data["de"]]
     name = lambda p, n: f"{p}-{n}.html"
+    first = None
     for c, (p, n) in enumerate(chs):
-        de, en = data["de"][c]["blocks"], data["en"][c]["blocks"]
+        joined = [dict(de=r[1], en=r[0], fa=[]) for r in rows(c, al[c])]
+        if align_fa:
+            joined = join([r[:2] for r in rows(c, al[c])], [r[:2] for r in align_fa[c]], len(data["de"][c]["blocks"]))
+        first = first or joined
         out = []
-        for k, (ei, di) in enumerate(rows(c, al[c]), 1):
-            if not both:
-                if not di:
-                    continue
-                ei = []  # numbering stays the same as in the two-language edition
-            brk = any(de[i].get("brk") for i in di[:1]) or any(en[i].get("brk") for i in ei[:1])
-            cls = "row" + (" brk" if brk and k > 1 else "") + (" no-en" if not ei else "") + (" no-de" if not di else "")
-            out.append(f'<div class="{cls}" id="p{k}">{pair(de, en, di, ei)}</div>')
+        for k, row in enumerate(joined, 1):
+            blank = [l for l in langs if not row[l]]
+            if len(blank) == len(langs):
+                continue  # numbering stays the same in every edition without Persian
+            brk = k > 1 and any(data[l][c]["blocks"][row[l][0]].get("brk") for l in langs if row[l])
+            cls = " ".join(["row"] + ["brk"] * brk + [f"no-{l}" for l in blank])
+            out.append(f'<div class="{cls}" id="p{k}">{cells(c, row)}</div>')
+        heads = {"de": f'<span class="de" lang="de"><span class="fr">{DE_ORD[p-1]} Teil</span><span class="fr big">{DE_CH[n-1]} Kapitel</span></span>',
+                 "en": f'<span class="en" lang="en"><span>Part {EN_NUM[p-1]}</span><span class="big">Chapter {EN_NUM[n-1]}</span></span>',
+                 "fa": f'<span class="fa" lang="fa" dir="rtl"><span>فصل {FA_ORD[p-1]}</span><span class="big">بخش {FA_ORD[n-1]}</span></span>'}
         link = lambda j, rel, de_, en_: (
             f'<a rel="{rel}" href="{name(*chs[j])}"><span lang="de">{de_}</span><span>{en_}</span></a>'
             if 0 <= j < len(chs) else "<span></span>")
@@ -102,13 +127,13 @@ def build(data, out_dir):
 <header class="bar">
 <a class="home" href="index.html">Buddenbrooks</a>
 <div class="tools" hidden>
-{VIEW if both else ""}<div class="seg" role="group" aria-label="Text size"><button data-act="smaller" aria-label="Smaller text">A−</button><button data-act="larger" aria-label="Larger text">A+</button></div>
+{view}<div class="seg" role="group" aria-label="Text size"><button data-act="smaller" aria-label="Smaller text">A−</button><button data-act="larger" aria-label="Larger text">A+</button></div>
 <button data-act="theme">Dark</button>
 </div>
 </header>
 <main>
-<h1 class="row heads"><span class="de" lang="de"><span class="fr">{DE_ORD[p-1]} Teil</span><span class="fr big">{DE_CH[n-1]} Kapitel</span></span>{EN_HEAD.format(EN_NUM[p-1], EN_NUM[n-1]) if both else ""}</h1>
-{HINT if both else ""}
+<h1 class="row heads">{"".join(heads[l] for l in langs)}</h1>
+{'<p class="hint">Select a paragraph to see its translation.</p>' if many else ""}
 {chr(10).join(out)}
 </main>
 <nav class="turn{' last' if last else ''}" aria-label="Chapters">{link(c-1, "prev", "Voriges Kapitel", "Previous chapter")}{link(c+1, "next", "Nächstes Kapitel", "Next chapter")}</nav>
@@ -124,19 +149,18 @@ def build(data, out_dir):
             f'title="{html.escape(data["de"][c]["blocks"][0]["t"][:90], quote=True)}">{n}</a></li>'
             for c, (q, n) in enumerate(chs) if q == p)
         parts.append(f'<section><h2><span class="fr" lang="de">{DE_ORD[p-1]} Teil</span><span>Part {EN_NUM[p-1]}</span></h2><ol>{nums}</ol></section>')
-    d0, e0 = data["de"][0]["blocks"], data["en"][0]["blocks"]
-    sample = "".join(f'<div class="row">{pair(d0, e0, r[1], r[0])}</div>' for r in al[0][:3])
-    (out_dir / "index.html").write_text(head("Buddenbrooks in German and English" if both else "Buddenbrooks in German") + f"""<body class="index">
+    sample = "".join(f'<div class="row">{cells(0, r)}</div>' for r in first[:3])
+    (out_dir / "index.html").write_text(head(f"Buddenbrooks in {names}") + f"""<body class="index">
 <main>
 <header class="title">
 <h1 class="fr" lang="de">Buddenbrooks</h1>
-<p>{INTRO[both]}</p>
+<p>{intro}</p>
 </header>
 <div class="sample">{sample}</div>
 <p class="start"><a id="start" href="1-1.html">Start reading</a></p>
 <div class="contents">{"".join(parts)}</div>
 <footer>
-<p>{SOURCES[both]}</p>
+<p>{sources}</p>
 </footer>
 </main>
 </body>
@@ -151,7 +175,12 @@ def main():
     if full.exists():
         site = ROOT / "private/site"
         shutil.copytree(DOCS, site, dirs_exist_ok=True)  # styles, scripts, fonts
-        build(json.loads(full.read_text()), site)
+        data, fa, align_fa = json.loads(full.read_text()), ROOT / "private/fa.json", None
+        if fa.exists():
+            data["fa"] = json.loads(fa.read_text())["fa"]
+            align_fa = json.loads((ROOT / "private/align-fa.json").read_text())
+            shutil.copy(ROOT / "private/fonts/naskh.woff2", site / "fonts")
+        build(data, site, align_fa)
 
 
 if __name__ == "__main__":
