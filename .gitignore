@@ -1,0 +1,4 @@
+__pycache__/
+# The English translation is probably still in copyright in Germany: never commit it
+private/
+data/blocks.json

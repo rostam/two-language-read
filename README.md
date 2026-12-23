@@ -1,0 +1,26 @@
+# Buddenbrooks in German
+
+Read or listen to Thomas Mann's *Buddenbrooks* in German: https://rostam.github.io/two-language-read/
+
+- Listen with the voices built into your browser or system, with the current sentence highlighted
+- Change the text size, switch between light and dark
+- Left and right arrow keys turn chapters
+- Your place and finished chapters are remembered in your browser only
+
+## How it is made
+
+`docs/` is a static site served by GitHub Pages. `python3 tools/build.py` regenerates it from `data/` using only the standard library.
+
+The tools can also build a private edition with an English translation beside the German, matched paragraph by paragraph. The translation is not included here, because it is probably still in copyright in Germany and other countries with a term of life plus 70 years. With your own copy of the two source files:
+
+```sh
+pip install beautifulsoup4 lxml fastembed numpy
+mkdir -p private
+python3 tools/extract.py EN.html DE.html private/blocks.json
+python3 tools/align.py private/blocks.json data/align.json   # several minutes on a CPU
+python3 tools/build.py                                       # also writes private/site/
+```
+
+`private/` is ignored by git. To correct a wrong pair, add it to `FIXES` in `tools/build.py` and rebuild.
+
+German text: [Project Gutenberg eBook 34811](https://www.gutenberg.org/ebooks/34811). Fonts: Literata and UnifrakturMaguntia, both under the SIL Open Font License.
