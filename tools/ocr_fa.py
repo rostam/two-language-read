@@ -80,17 +80,22 @@ def read(api, lab, cs):
     return max(got, key=lambda g: (sum(sim(g[0], o[0]) for o in got), g[1]))
 
 
-def line_text(api, lab, y, cs):
+def pieces(y, cs):
+    """The line cut at its commas, right to left, without raised footnote markers."""
     alone = lambda c: not any(d is not c and d[1] < c[1] + c[3] - 2 and c[1] + 2 < d[1] + d[3] for d in cs)
     marker = lambda c: 4 <= c[3] <= 40 and 16 <= c[4] <= 30 and c[2] + c[4] - y <= -12 and alone(c)
     cs = [c for c in cs if not marker(c)]
     commas = [c for c in cs if 8 <= c[3] <= 14 and 17 <= c[4] <= 24 and c[5] <= 115 and 3 <= c[2] + c[4] - y <= 10 and alone(c)]
-    out, conf, right = [], [], 10 ** 6
+    out, right = [], 10 ** 6
     for cut in sorted(commas, key=lambda c: -c[1]) + [None]:
         left = cut[1] if cut else -1
-        t, c = read(api, lab, [k for k in cs if k not in commas and left < k[1] + k[3] / 2 < right])
-        out.append(t); conf.append(c); right = left
-    return "، ".join(out).strip(), int(min(conf))
+        out.append([k for k in cs if k not in commas and left < k[1] + k[3] / 2 < right]); right = left
+    return out
+
+
+def line_text(api, lab, y, cs):
+    got = [read(api, lab, p) for p in pieces(y, cs)]
+    return "، ".join(t for t, _ in got).strip(), int(min(c for _, c in got))
 
 
 def main():

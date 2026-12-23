@@ -4,6 +4,7 @@ usage: extract_fa.py PAGES_DIR STOPS_DIR HEADS_JSON BLOCKS_JSON OUT_JSON
 Chapter heads come from heads_fa.py (the last one is the afterword, left out); paragraphs by the first-line indent.
 """
 import collections, html, json, pathlib, re, sys
+from lexicon_fa import F, known, norm
 
 W = r"\w\u200c\u064b-\u0652"
 DOTS = str.maketrans("پتثنیئچحخذژزشضظغقگآأ", "ببببببجججدررسصطعفکاا")
@@ -45,6 +46,36 @@ def tidy(t):
             depth = max(0, depth - 1)
         out.append(ch)
     return re.sub(r"\s+", " ", "".join(out)).strip()
+
+
+def rejoin(t, log):
+    """A small ه or د inside a word is sometimes read as a comma: خانواد، ی is خانواده‌ی, and ، ر is در."""
+    def tail(m):
+        x, end = m[1], m[2]
+        rare = 20 * F.get(norm(x), 0) < F.get(norm(x + "ه"), 0)
+        if known(x + "ه") and F.get(norm(x + "ه"), 0) > 20 and (end == "ی" or not known(x) or rare):
+            log[f"{m[0]} > {x}ه\u200c{end}"] += 1
+            return f"{x}ه\u200c{end}"
+        return m[0]
+    t = re.sub(f"([{W}]{{2,}})، (ی|ای|ها|های|هایی|هایش|اش|ام|ات|اند)(?![{W}])", tail, t)
+    t, n = re.subn(f"، ر(?![{W}])", " در", t)
+    t, k = re.subn(f"(?<![{W}])خو، ش(?![{W}])", "خودش", t)
+    log["در"] += n + k
+    return t
+
+
+def halves(t, log):
+    """The same slip in the middle of a word: پرمانه\u200cبو، نبروک, می\u200cز، ند."""
+    def whole(m):
+        x, y = m[1], m[2]
+        if len(y) > 1 and F.get(norm(y), 0) > 1500 and y != "ند" or y == "و":
+            return m[0]
+        best = max((x + d + y for d in ("د", "ه", "ه\u200c", "")[:4 if len(y) == 1 else 3]), key=lambda v: F.get(norm(v), 0))
+        if F.get(norm(best), 0) > 40 and F.get(norm(best), 0) > (F.get(norm(x), 0) / 20 if len(y) > 1 else F.get(norm(x), 0) / 2) or re.fullmatch("بودنبروک(\u200cها|\u200cهای)?", best):
+            log[f"{m[0]} > {best}"] += 1
+            return best
+        return m[0]
+    return re.sub(f"(?<![{W}])([{W}]{{2,}})، ([{W}]+)", whole, t)
 
 
 def inset(lines, right):
@@ -156,12 +187,26 @@ def main():
             fixed[w, b] += 1
             return b
         return w
-    out = []
+    f = f.with_name("spell-fa.json")
+    spell = json.loads(f.read_text()) if f.exists() and "--raw" not in sys.argv else {}
+    f = f.with_name("fixes-late-fa.json")  # like fixes-fa.json, but after the spelling corrections
+    late = json.loads(f.read_text()) if f.exists() and "--raw" not in sys.argv else []
+    out, joined = [], collections.Counter()
     for (part, ch), c in zip(want, chapters):
         bl = []
         for p in c["paras"]:
             t = re.sub(f"[{W}]+", fix, p["t"])
             for wrong, right in hand:
+                t = t.replace(wrong, right)
+            t = rejoin(t, joined)
+            for e in sorted(spell.get(f"{part}-{ch}-{len(bl)}", []), reverse=True):  # from choose_fa.py
+                at, wrong, right = e
+                if t[at:at + len(wrong)] == wrong:
+                    t = t[:at] + right + t[at + len(wrong):]; stats["spelling"] += 1
+                else:
+                    stats["spelling out of date"] += 1
+            t = halves(t, joined)
+            for wrong, right in late:
                 t = t.replace(wrong, right)
             if re.search(r"\w", t):
                 verse = p["style"] == "verse"
@@ -170,6 +215,8 @@ def main():
                 bl.append(dict(k="verse" if verse else "p", h=html.escape(t, quote=False).replace("\n", "<br>"), t=t.replace("\n", " "), page=p["p"]))
         out.append(dict(part=part, ch=ch, blocks=bl))
     print("words corrected", sum(fixed.values()), fixed.most_common(25))
+    print("rejoined", sum(joined.values()), joined.most_common(40))
+    print("spelling", stats["spelling"], "out of date", stats["spelling out of date"])
     print("blocks", sum(len(c["blocks"]) for c in out))
     json.dump({"de": json.load(open(sys.argv[4]))["de"], "fa": out}, open(sys.argv[5], "w"), ensure_ascii=False)
 
