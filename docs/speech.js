@@ -23,22 +23,23 @@ ${edition.map(l => `<label>${LANG[l]} voice <select data-voice="${l}"></select><
   speak.parentElement.hidden = edition.length < 2;
 
   // Built-in Persian voice: pronunciations come with the page, speech is made on this device
-  const sounds = document.getElementById("phonemes"), words = sounds && JSON.parse(sounds.textContent);
-  const BUILTIN = words && location.protocol !== "file:" && window.Worker && window.AudioContext
-    ? { name: "Persian (built in)", voiceURI: "builtin-fa", lang: "fa-IR", builtin: true } : null;
+  const sounds = document.getElementById("phonemes"), spoken = sounds && JSON.parse(sounds.textContent);
+  const BUILTIN = spoken && location.protocol !== "file:" && window.Worker && window.AudioContext
+    ? [["Mana", "mana"], ["Parisa", "parisa"]].map(([name, v]) => ({ name: `${name} (built in)`, voiceURI: "builtin-" + v, lang: "fa-IR", builtin: v })) : [];
   let worker, audio, source, jobs = new Map(), serial = 0;
-  const core = w => w.replace(/^[^\p{L}\p{M}\p{N}]+|[^\p{L}\p{M}\p{N}]+$/gu, "");
-  const pronounce = text => text.split(/\s+/).map(w => {
-    const end = /[؟?]/.test(w) ? "?" : /!/.test(w) ? "!" : /[.…]/.test(w) ? "." : /[:]/.test(w) ? ":" : /[،؛,;–—]/.test(w) ? "," : "";
-    return (words[core(w)] ?? "") + end;
-  }).filter(Boolean).join(" ").replace(/([^.?!:,])$/, "$1,");
-  const synthesize = (text, speed) => {
-    const id = speed + "|" + text;
+  const persian = spoken && [...document.querySelectorAll("main .row > .fa p")];
+  // Each word's pronunciation in its sentence, with the punctuation that follows it
+  const pronounce = q => q.text.split(/\s+/).map((w, i) => {
+    const end = /[؟?]/.test(w) ? "?" : /!/.test(w) ? "!" : /[.…]/.test(w) ? "." : /:/.test(w) ? ":" : /[،؛,;–—]/.test(w) ? "," : "";
+    return [spoken[persian.indexOf(q.p)]?.[q.word + i] ?? "", end];
+  });
+  const synthesize = (q, speed, voice) => {
+    const id = [voice, speed, persian.indexOf(q.p), q.word].join("|");
     if (jobs.has(id)) return jobs.get(id).promise;
     if (!worker) {
       worker = new Worker(new URL("voice/worker.js", speechBase), { type: "module" });
       worker.onmessage = ({ data }) => {
-        if (data.progress) { if (playing) say(`Loading the Persian voice, 47 MB, once on this device: ${Math.round(data.progress * 100)}%`); return }
+        if (data.progress) { if (playing) say(`Loading the Persian voice, 34 MB, once on this device: ${Math.round(data.progress * 100)}%`); return }
         const job = [...jobs.values()].find(j => j.n === data.id);
         data.error ? job?.no(new Error(data.error)) : job?.ok(data);
       };
@@ -49,16 +50,16 @@ ${edition.map(l => `<label>${LANG[l]} voice <select data-voice="${l}"></select><
     job.promise.catch(() => jobs.delete(id));
     jobs.set(id, job);
     if (jobs.size > 6) jobs.delete(jobs.keys().next().value);
-    worker.postMessage({ id: job.n, phonemes: pronounce(text), rate: speed });
+    worker.postMessage({ id: job.n, words: pronounce(q), rate: speed, voice });
     return job.promise;
   };
-  const speakBuiltin = async (q, id, done, fail) => {
+  const speakBuiltin = async (q, id, voice, done, fail) => {
     try {
-      const { pcm, sampleRate } = await synthesize(q.text, +rate.value);
+      const { pcm, sampleRate } = await synthesize(q, +rate.value, voice);
       if (id !== run) return;
       say(notice);
       const later = queue.slice(at + 1, at + 12).find(x => voiceOf(x.lang)?.builtin); // have the next sentence ready
-      if (later) synthesize(later.text, +rate.value).catch(() => {});
+      if (later) synthesize(later, +rate.value, voice).catch(() => {});
       const buffer = audio.createBuffer(1, pcm.length, sampleRate);
       buffer.copyToChannel(pcm, 0);
       source = new AudioBufferSourceNode(audio, { buffer });
@@ -68,7 +69,7 @@ ${edition.map(l => `<label>${LANG[l]} voice <select data-voice="${l}"></select><
 
   const loadVoices = () => {
     voices = synth.getVoices().filter(v => !v.name.includes("+")); // Linux lists novelty variants such as "German+Demonic"
-    if (BUILTIN) voices.push(BUILTIN);
+    voices.push(...BUILTIN);
     for (const l of edition) {
       const list = voices.filter(v => v.lang.toLowerCase().startsWith(l)), sel = $(`[data-voice=${l}]`);
       const score = v => /natural|premium|enhanced|neural/i.test(v.name) * 4 + /google|online|siri/i.test(v.name) * 2 + !!v.builtin * 3 + v.default;
@@ -105,7 +106,7 @@ ${edition.map(l => `<label>${LANG[l]} voice <select data-voice="${l}"></select><
     return spans.filter(([a, b]) => /[\p{L}\p{N}]/u.test(text.slice(a, b))).map(([a, b]) => {
       const range = new Range(); range.setStart(...point(a)); range.setEnd(...point(b - 1));
       const [n, o] = point(b - 1); range.setEnd(n, Math.min(o + 1, n.length));
-      return { text: text.slice(a, b).replace(/\u2060/g, "").trim(), range };
+      return { text: text.slice(a, b).replace(/\u2060/g, "").trim(), range, p, word: text.slice(0, a).split(/\s+/).filter(Boolean).length };
     });
   };
   const voiceOf = l => voices.find(v => v.voiceURI === $(`[data-voice=${l}]`).value);
@@ -114,7 +115,7 @@ ${edition.map(l => `<label>${LANG[l]} voice <select data-voice="${l}"></select><
     if (root.dataset.swap === "1") shown.reverse();
     const want = speak.value === "shown" ? shown : [speak.value], missing = want.filter(l => !voiceOf(l)).map(l => LANG[l]);
     const spoken = want.filter(voiceOf);
-    notice = missing.length ? `This browser has no ${missing.join(" or ")} voice${spoken.length ? ", so it is skipped" : ""}.${words && missing.includes("Persian") ? " The built-in Persian voice works in your online copy." : ""} Add one in your system’s speech settings, or try this page in Microsoft Edge.` : "";
+    notice = missing.length ? `This browser has no ${missing.join(" or ")} voice${spoken.length ? ", so it is skipped" : ""}.${sounds && missing.includes("Persian") ? " The built-in Persian voice works in your online copy." : ""} Add one in your system’s speech settings, or try this page in Microsoft Edge.` : "";
     queue = rows.flatMap((row, r) => row.offsetHeight ? spoken.flatMap(lang =>
       [...row.querySelectorAll(`:scope > .${lang} p`)].flatMap(p => pieces(p, lang).map(x => ({ ...x, r, lang })))) : []);
   };
@@ -138,14 +139,14 @@ ${edition.map(l => `<label>${LANG[l]} voice <select data-voice="${l}"></select><
     mark(q);
     const done = () => { if (id === run) { at++; next(id) } };
     const fail = e => { if (id === run) { halt(); say(`The voice “${voice.name}” stopped (${e.error}). Press Play to try again, or choose another voice.`) } };
-    if (voice.builtin) return speakBuiltin(q, id, done, fail);
+    if (voice.builtin) return speakBuiltin(q, id, voice.builtin, done, fail);
     const u = current = new SpeechSynthesisUtterance(q.text); // kept in "current" so it is not garbage-collected
     u.voice = voice; u.lang = voice.lang; u.rate = +rate.value;
     u.onend = done; u.onerror = fail;
     synth.speak(u);
   };
   const play = () => {
-    if (BUILTIN) { audio ??= new AudioContext(); audio.resume() } // browsers allow sound only after a click
+    if (BUILTIN.length) { audio ??= new AudioContext(); audio.resume() } // browsers allow sound only after a click
     halt(); build(); say(notice); playing = true; $("[data-do=play]").textContent = "Pause"; next(run) };
   const open = r => { player.hidden = false; document.body.classList.add("listening"); loadVoices(); build(); seek(r); play() };
   const close = () => { halt(); mark(); player.hidden = true; document.body.classList.remove("listening") };

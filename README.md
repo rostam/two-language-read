@@ -25,7 +25,7 @@ A scanned Persian translation can be added as a third language. `heads_fa.py`, `
 
 Spelling of the scanned Persian text: `extract_fa.py … --raw`, then `spell_fa.py` (once with `words`, once with `real`), `choose_fa.py`, and `extract_fa.py` again without `--raw`. The method follows [Context-aware Persian Spell Checker for OCR post-processing](https://github.com/NajmeHabibi/Context-aware-Persian-Spell-Checker-for-OCR-post-processing) by Najme Habibi (dictionary, masking, ParsBERT), and adds a second look at the scan (`alternatives_fa.py`) and protection for names.
 
-`tools/voice_fa.py` prepares a Persian voice that runs in the browser: the [Piper](https://github.com/rhasspy/piper) voice `fa_IR-ganji_adabi` (dataset CC0), run with ONNX Runtime Web (MIT).
+Persian read-aloud runs in the browser and is powered by [tiny-ava](https://huggingface.co/mehdi-hf/tiny-ava) (Mehdi Allahyari / OncillaAI, CC BY 4.0; weights stored here at 16 bits by `tools/voice_fa.py`) and ONNX Runtime Web (MIT). `tools/pronounce_fa.py` works out the unwritten vowels and the ezafe beforehand, with [persian-g2p-tiny](https://huggingface.co/mehdi-hf/persian-g2p-tiny) (MIT), [persian-g2p-0.6b](https://huggingface.co/mehdi-hf/persian-g2p-0.6b) (Apache 2.0) and [persian-ezafe-albert](https://huggingface.co/abreza/persian-ezafe-albert).
 
 `node tools/encrypt.mjs` encrypts the private edition into `docs/private/` for its owner to read online. It needs a password of at least six random words in `private/password.txt`.
 

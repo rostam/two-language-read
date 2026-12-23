@@ -4,7 +4,7 @@ docs/          public, German only, from data/german.json
 private/site/  with the translations found in private/ (never committed):
                English from blocks.json, Persian from fa.json and align-fa.json
 """
-import html, json, pathlib, shutil, unicodedata
+import html, json, pathlib, shutil
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 DOCS = ROOT / "docs"
@@ -42,7 +42,7 @@ LANGS = {"de": "German", "en": "English", "fa": "Persian"}
 SOURCES = {
     "de": 'German text from <a href="https://www.gutenberg.org/ebooks/34811">Project Gutenberg</a>.',
     "en": 'English translation by H. T. Lowe-Porter from <a href="https://standardebooks.org/ebooks/thomas-mann/buddenbrooks/h-t-lowe-porter">Standard Ebooks</a>.',
-    "fa": "Persian translation by Ali-Asghar Haddad, read from a scan by software, so some words are misread and footnotes are left out.",
+    "fa": "Persian translation by Ali-Asghar Haddad, read from a scan by software, so some words are misread and footnotes are left out. Its built-in voices are powered by <a href=\"https://huggingface.co/mehdi-hf/tiny-ava\">tiny-ava</a> (Mehdi Allahyari / OncillaAI, CC BY 4.0).",
 }
 
 
@@ -84,12 +84,6 @@ def cell(lang, blocks, ids):
     return f'<div class="{lang}" lang="{lang}"{" dir=rtl" if lang == "fa" else ""}>{ps}</div>'
 
 
-def core(w):
-    """A word without the punctuation around it, as in speech.js."""
-    ok = [unicodedata.category(c)[0] in "LMN" for c in w]
-    return w[ok.index(True):len(ok) - ok[::-1].index(True)] if any(ok) else ""
-
-
 def build(data, out_dir, align_fa=None, phonemes=None):
     langs = [l for l in LANGS if l in data]
     many = len(langs) > 1
@@ -127,8 +121,8 @@ def build(data, out_dir, align_fa=None, phonemes=None):
                  "fa": f'<span class="fa" lang="fa" dir="rtl"><span>فصل {FA_ORD[p-1]}</span><span class="big">بخش {FA_ORD[n-1]}</span></span>'}
         sounds = ""
         if phonemes and "fa" in data:
-            used = {w: phonemes[w] for b in data["fa"][c]["blocks"] for w in map(core, html.unescape(b["h"].replace("<br>", " ")).split()) if w in phonemes}
-            sounds = f'<script type="application/json" id="phonemes">{json.dumps(used, ensure_ascii=False)}</script>\n'
+            used = [phonemes[f"{p}-{n}-{i}"] for row in joined for i in row["fa"]]  # in page order
+            sounds = f'<script type="application/json" id="phonemes">{json.dumps(used, ensure_ascii=False, separators=(",", ":"))}</script>\n'
         link = lambda j, rel, de_, en_: (
             f'<a rel="{rel}" href="{name(*chs[j])}"><span lang="de">{de_}</span><span>{en_}</span></a>'
             if 0 <= j < len(chs) else "<span></span>")
@@ -190,7 +184,7 @@ def main():
             data["fa"] = json.loads(fa.read_text())["fa"]
             align_fa = json.loads((ROOT / "private/align-fa.json").read_text())
             shutil.copy(ROOT / "private/fonts/naskh.woff2", site / "fonts")
-        sounds = ROOT / "private/phonemes.json"
+        sounds = ROOT / "private/spoken-fa.json"
         build(data, site, align_fa, json.loads(sounds.read_text()) if sounds.exists() else None)
 
 
