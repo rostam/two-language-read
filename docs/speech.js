@@ -1,4 +1,5 @@
 // Reads the chapter aloud with the voices built into the browser or system.
+const speechBase = document.currentScript.src;
 if (document.body.dataset.chapter && "speechSynthesis" in window) {
   const synth = speechSynthesis, LANG = { de: "German", en: "English", fa: "Persian" };
   const root = document.documentElement, edition = root.dataset.edition.split(" ");
@@ -21,15 +22,61 @@ ${edition.map(l => `<label>${LANG[l]} voice <select data-voice="${l}"></select><
 
   speak.parentElement.hidden = edition.length < 2;
 
+  // Built-in Persian voice: pronunciations come with the page, speech is made on this device
+  const sounds = document.getElementById("phonemes"), words = sounds && JSON.parse(sounds.textContent);
+  const BUILTIN = words && location.protocol !== "file:" && window.Worker && window.AudioContext
+    ? { name: "Persian (built in)", voiceURI: "builtin-fa", lang: "fa-IR", builtin: true } : null;
+  let worker, audio, source, jobs = new Map(), serial = 0;
+  const core = w => w.replace(/^[^\p{L}\p{M}\p{N}]+|[^\p{L}\p{M}\p{N}]+$/gu, "");
+  const pronounce = text => text.split(/\s+/).map(w => {
+    const end = /[؟?]/.test(w) ? "?" : /!/.test(w) ? "!" : /[.…]/.test(w) ? "." : /[:]/.test(w) ? ":" : /[،؛,;–—]/.test(w) ? "," : "";
+    return (words[core(w)] ?? "") + end;
+  }).filter(Boolean).join(" ").replace(/([^.?!:,])$/, "$1,");
+  const synthesize = (text, speed) => {
+    const id = speed + "|" + text;
+    if (jobs.has(id)) return jobs.get(id).promise;
+    if (!worker) {
+      worker = new Worker(new URL("voice/worker.js", speechBase), { type: "module" });
+      worker.onmessage = ({ data }) => {
+        if (data.progress) { if (playing) say(`Loading the Persian voice, 47 MB, once on this device: ${Math.round(data.progress * 100)}%`); return }
+        const job = [...jobs.values()].find(j => j.n === data.id);
+        data.error ? job?.no(new Error(data.error)) : job?.ok(data);
+      };
+      worker.onerror = () => { jobs.forEach(j => j.no(new Error("the voice could not start"))); jobs.clear(); worker = null };
+    }
+    const job = { n: ++serial };
+    job.promise = new Promise((ok, no) => Object.assign(job, { ok, no }));
+    job.promise.catch(() => jobs.delete(id));
+    jobs.set(id, job);
+    if (jobs.size > 6) jobs.delete(jobs.keys().next().value);
+    worker.postMessage({ id: job.n, phonemes: pronounce(text), rate: speed });
+    return job.promise;
+  };
+  const speakBuiltin = async (q, id, done, fail) => {
+    try {
+      const { pcm, sampleRate } = await synthesize(q.text, +rate.value);
+      if (id !== run) return;
+      say(notice);
+      const later = queue.slice(at + 1, at + 12).find(x => voiceOf(x.lang)?.builtin); // have the next sentence ready
+      if (later) synthesize(later.text, +rate.value).catch(() => {});
+      const buffer = audio.createBuffer(1, pcm.length, sampleRate);
+      buffer.copyToChannel(pcm, 0);
+      source = new AudioBufferSourceNode(audio, { buffer });
+      source.connect(audio.destination); source.onended = done; source.start();
+    } catch (e) { fail({ error: e.message }) }
+  };
+
   const loadVoices = () => {
     voices = synth.getVoices().filter(v => !v.name.includes("+")); // Linux lists novelty variants such as "German+Demonic"
+    if (BUILTIN) voices.push(BUILTIN);
     for (const l of edition) {
       const list = voices.filter(v => v.lang.toLowerCase().startsWith(l)), sel = $(`[data-voice=${l}]`);
-      const score = v => /natural|premium|enhanced|neural/i.test(v.name) * 4 + /google|online|siri/i.test(v.name) * 2 + v.default;
+      const score = v => /natural|premium|enhanced|neural/i.test(v.name) * 4 + /google|online|siri/i.test(v.name) * 2 + !!v.builtin * 3 + v.default;
       list.sort((a, b) => score(b) - score(a));
       sel.replaceChildren(...list.map(v => new Option(v.name, v.voiceURI)));
       const saved = store.get("voice." + l);
       if (list.some(v => v.voiceURI === saved)) sel.value = saved;
+      if (!list.length) sel.replaceChildren(new Option("None on this device", ""));
       sel.disabled = !list.length;
     }
   };
@@ -67,7 +114,7 @@ ${edition.map(l => `<label>${LANG[l]} voice <select data-voice="${l}"></select><
     if (root.dataset.swap === "1") shown.reverse();
     const want = speak.value === "shown" ? shown : [speak.value], missing = want.filter(l => !voiceOf(l)).map(l => LANG[l]);
     const spoken = want.filter(voiceOf);
-    notice = missing.length ? `This browser has no ${missing.join(" or ")} voice${spoken.length ? ", so it is skipped" : ""}. Add one in your system’s speech settings, or try this page in Microsoft Edge.` : "";
+    notice = missing.length ? `This browser has no ${missing.join(" or ")} voice${spoken.length ? ", so it is skipped" : ""}.${words && missing.includes("Persian") ? " The built-in Persian voice works in your online copy." : ""} Add one in your system’s speech settings, or try this page in Microsoft Edge.` : "";
     queue = rows.flatMap((row, r) => row.offsetHeight ? spoken.flatMap(lang =>
       [...row.querySelectorAll(`:scope > .${lang} p`)].flatMap(p => pieces(p, lang).map(x => ({ ...x, r, lang })))) : []);
   };
@@ -82,20 +129,24 @@ ${edition.map(l => `<label>${LANG[l]} voice <select data-voice="${l}"></select><
     if (box.height && (box.top < 70 || box.bottom > low)) scrollBy({ top: box.top - innerHeight / 4, behavior: calm ? "instant" : "smooth" });
   };
   // Pausing cancels and later repeats the sentence: native pause is unreliable on phones
-  const halt = () => { run++; playing = false; synth.cancel(); $("[data-do=play]").textContent = "Play" };
+  const halt = () => { run++; playing = false; synth.cancel(); if (source) { source.onended = null; try { source.stop() } catch {} source = null } $("[data-do=play]").textContent = "Play" };
   const next = id => {
     if (id !== run) return;
     const q = queue[at];
     if (!q) { halt(); mark(); say(queue.length ? "End of the chapter." : notice); return }
     const voice = voiceOf(q.lang);
     mark(q);
+    const done = () => { if (id === run) { at++; next(id) } };
+    const fail = e => { if (id === run) { halt(); say(`The voice “${voice.name}” stopped (${e.error}). Press Play to try again, or choose another voice.`) } };
+    if (voice.builtin) return speakBuiltin(q, id, done, fail);
     const u = current = new SpeechSynthesisUtterance(q.text); // kept in "current" so it is not garbage-collected
     u.voice = voice; u.lang = voice.lang; u.rate = +rate.value;
-    u.onend = () => { if (id === run) { at++; next(id) } };
-    u.onerror = e => { if (id === run) { halt(); say(`The voice “${voice.name}” stopped (${e.error}). Press Play to try again, or choose another voice.`) } };
+    u.onend = done; u.onerror = fail;
     synth.speak(u);
   };
-  const play = () => { halt(); build(); say(notice); playing = true; $("[data-do=play]").textContent = "Pause"; next(run) };
+  const play = () => {
+    if (BUILTIN) { audio ??= new AudioContext(); audio.resume() } // browsers allow sound only after a click
+    halt(); build(); say(notice); playing = true; $("[data-do=play]").textContent = "Pause"; next(run) };
   const open = r => { player.hidden = false; document.body.classList.add("listening"); loadVoices(); build(); seek(r); play() };
   const close = () => { halt(); mark(); player.hidden = true; document.body.classList.remove("listening") };
 

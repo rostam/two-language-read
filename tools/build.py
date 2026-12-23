@@ -4,7 +4,7 @@ docs/          public, German only, from data/german.json
 private/site/  with the translations found in private/ (never committed):
                English from blocks.json, Persian from fa.json and align-fa.json
 """
-import html, json, pathlib, shutil
+import html, json, pathlib, shutil, unicodedata
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 DOCS = ROOT / "docs"
@@ -84,7 +84,13 @@ def cell(lang, blocks, ids):
     return f'<div class="{lang}" lang="{lang}"{" dir=rtl" if lang == "fa" else ""}>{ps}</div>'
 
 
-def build(data, out_dir, align_fa=None):
+def core(w):
+    """A word without the punctuation around it, as in speech.js."""
+    ok = [unicodedata.category(c)[0] in "LMN" for c in w]
+    return w[ok.index(True):len(ok) - ok[::-1].index(True)] if any(ok) else ""
+
+
+def build(data, out_dir, align_fa=None, phonemes=None):
     langs = [l for l in LANGS if l in data]
     many = len(langs) > 1
     names = " and ".join(filter(None, [", ".join(LANGS[l] for l in langs[:-1]), LANGS[langs[-1]]]))
@@ -119,6 +125,10 @@ def build(data, out_dir, align_fa=None):
         heads = {"de": f'<span class="de" lang="de"><span class="fr">{DE_ORD[p-1]} Teil</span><span class="fr big">{DE_CH[n-1]} Kapitel</span></span>',
                  "en": f'<span class="en" lang="en"><span>Part {EN_NUM[p-1]}</span><span class="big">Chapter {EN_NUM[n-1]}</span></span>',
                  "fa": f'<span class="fa" lang="fa" dir="rtl"><span>فصل {FA_ORD[p-1]}</span><span class="big">بخش {FA_ORD[n-1]}</span></span>'}
+        sounds = ""
+        if phonemes and "fa" in data:
+            used = {w: phonemes[w] for b in data["fa"][c]["blocks"] for w in map(core, html.unescape(b["h"].replace("<br>", " ")).split()) if w in phonemes}
+            sounds = f'<script type="application/json" id="phonemes">{json.dumps(used, ensure_ascii=False)}</script>\n'
         link = lambda j, rel, de_, en_: (
             f'<a rel="{rel}" href="{name(*chs[j])}"><span lang="de">{de_}</span><span>{en_}</span></a>'
             if 0 <= j < len(chs) else "<span></span>")
@@ -136,7 +146,7 @@ def build(data, out_dir, align_fa=None):
 {'<p class="hint">Select a paragraph to see its translation.</p>' if many else ""}
 {chr(10).join(out)}
 </main>
-<nav class="turn{' last' if last else ''}" aria-label="Chapters">{link(c-1, "prev", "Voriges Kapitel", "Previous chapter")}{link(c+1, "next", "Nächstes Kapitel", "Next chapter")}</nav>
+{sounds}<nav class="turn{' last' if last else ''}" aria-label="Chapters">{link(c-1, "prev", "Voriges Kapitel", "Previous chapter")}{link(c+1, "next", "Nächstes Kapitel", "Next chapter")}</nav>
 </body>
 </html>
 """
@@ -174,13 +184,14 @@ def main():
     full = ROOT / "private/blocks.json"
     if full.exists():
         site = ROOT / "private/site"
-        shutil.copytree(DOCS, site, dirs_exist_ok=True, ignore=shutil.ignore_patterns("private"))  # styles, scripts, fonts
+        shutil.copytree(DOCS, site, dirs_exist_ok=True, ignore=shutil.ignore_patterns("private", "voice"))  # styles, scripts, fonts
         data, fa, align_fa = json.loads(full.read_text()), ROOT / "private/fa.json", None
         if fa.exists():
             data["fa"] = json.loads(fa.read_text())["fa"]
             align_fa = json.loads((ROOT / "private/align-fa.json").read_text())
             shutil.copy(ROOT / "private/fonts/naskh.woff2", site / "fonts")
-        build(data, site, align_fa)
+        sounds = ROOT / "private/phonemes.json"
+        build(data, site, align_fa, json.loads(sounds.read_text()) if sounds.exists() else None)
 
 
 if __name__ == "__main__":

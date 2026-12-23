@@ -128,6 +128,7 @@ div.row.speaking { background: var(--wash); box-shadow: -1rem 0 0 var(--wash), 1
 ::highlight(spoken) { background-color: #efc64a; color: #17302c }
 .player { position: fixed; inset: auto 0 0; z-index: 3; display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: .5rem 1rem;
   padding: .7rem clamp(1rem, 4vw, 3rem); background: var(--lacquer); border-top: 3px solid var(--yellow); font-size: .875rem }
+.player select:disabled { color: var(--soft) }
 .player select { font: inherit; min-height: 2.25rem; max-width: 12rem; padding: 0 .4rem; color: var(--ink); background: var(--lacquer); border: 1px solid var(--line); border-radius: 3px }
 .player p { margin: 0; flex-basis: 100%; text-align: center }
 .player p:empty { display: none }

@@ -23,6 +23,8 @@ python3 tools/build.py                                       # also writes priva
 
 A scanned Persian translation can be added as a third language. `heads_fa.py`, `ocr_fa.py`, `stops_fa.py` and `extract_fa.py` turn the scan into `private/fa.json`; then run `align.py private/fa.json private/align-fa.json fa` and rebuild. Each script explains its arguments at the top, and corrections go in `private/fixes-fa.json`.
 
+`tools/voice_fa.py` prepares a Persian voice that runs in the browser: the [Piper](https://github.com/rhasspy/piper) voice `fa_IR-ganji_adabi` (dataset CC0), run with ONNX Runtime Web (MIT).
+
 `node tools/encrypt.mjs` encrypts the private edition into `docs/private/` for its owner to read online. It needs a password of at least six random words in `private/password.txt`.
 
 `private/` is ignored by git. To correct a wrong pair, add it to `FIXES` in `tools/build.py` and rebuild.
