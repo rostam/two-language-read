@@ -112,6 +112,11 @@ def main():
         S = S[::int(sys.argv[3])]
     text = [" ".join(t for t in s[2] if t) for s in S]
     if mode == "small":
+        old = OUT / "small.json"; known = {}                 # only read sentences that are new or changed
+        if old.exists():
+            known = {t: (a, e) for t, a, e in zip(*json.loads(old.read_text()))}
+        every, text = text, sorted(set(text) - set(known))
+        print("to read:", len(text), flush=True)
         import ctranslate2, torch
         from transformers import AlbertForTokenClassification, AutoTokenizer
         tok = AutoTokenizer.from_pretrained(models / "persian-g2p-tiny")
@@ -120,7 +125,7 @@ def main():
         said = [tok.decode(tok.convert_tokens_to_ids(r.hypotheses[0]), skip_special_tokens=True) for r in res]
         tk = AutoTokenizer.from_pretrained(models / "persian-ezafe-albert")
         al = AlbertForTokenClassification.from_pretrained(models / "persian-ezafe-albert").eval()
-        order = sorted(range(len(S)), key=lambda i: len(text[i])); ez = [None] * len(S)
+        order = sorted(range(len(text)), key=lambda i: len(text[i])); ez = [None] * len(text)
         with torch.inference_mode():
             for i in range(0, len(order), 64):
                 ids = order[i:i + 64]
@@ -131,7 +136,8 @@ def main():
                     for w, t in enumerate(text[j].split()):
                         pos = text[j].index(t, pos); ends[w] = (pos, pos + len(t)); pos += len(t)
                     ez[j] = [round(max([q[k] for k, (x, y) in enumerate(o) if a[k] and y > x and x < hi and y > lo] or [0]), 2) for lo, hi in ends.values()]
-        (OUT / "small.json").write_text(json.dumps([text, said, ez], ensure_ascii=False))
+        known.update(zip(text, zip(said, ez)))
+        old.write_text(json.dumps([every, [known[t][0] for t in every], [known[t][1] for t in every]], ensure_ascii=False))
         print("sentences", len(S)); return
 
     text0, said, ez = json.loads((OUT / "small.json").read_text())
