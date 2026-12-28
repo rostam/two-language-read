@@ -103,7 +103,9 @@ h1.heads { margin: 3.5rem 0 2rem; font-weight: 400; line-height: 1.25; align-ite
 .contents ol { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: .35rem; align-content: center }
 .contents ol a { display: grid; place-items: center; width: 2.75rem; height: 2.75rem; border-radius: 3px; text-decoration: none; font-size: 1.1rem }
 .contents ol a:hover { background: var(--wash) }
-.contents ol a.read { background: var(--wash); color: var(--soft) }
+.contents ol a.read { position: relative; background: var(--wash); color: var(--soft) }
+.contents ol a.read::after { content: "✓" / ""; position: absolute; top: .1rem; right: .25rem; font-size: .7rem; line-height: 1 }
+.count { color: var(--soft) }
 .contents ol a.here { background: var(--yellow); color: #17302c }
 footer { color: var(--soft); font-size: .9375rem; max-width: 42rem; padding: 2rem 0 4rem }
 

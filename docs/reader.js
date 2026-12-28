@@ -2,12 +2,20 @@ const root = document.documentElement, chapter = document.body.dataset.chapter;
 
 if (!chapter) {
   // Contents page: mark progress and offer to continue
+  const count = document.createElement("p");
+  count.className = "count";
+  document.querySelector(".start").after(count);
   const showProgress = () => {
     const here = store.get("here"), read = store.get("read", []);
-    document.querySelectorAll("[data-ch]").forEach(a => {
-      a.classList.toggle("read", read.includes(a.dataset.ch));
+    const all = [...document.querySelectorAll("[data-ch]")];
+    all.forEach(a => {
+      const done = read.includes(a.dataset.ch);
+      a.classList.toggle("read", done);
+      a.setAttribute("aria-label", a.getAttribute("aria-label").replace(/, read$/, "") + (done ? ", read" : ""));
       a.classList.toggle("here", here?.ch === a.dataset.ch);
     });
+    count.hidden = !read.length;
+    count.textContent = `${read.length} of ${all.length} chapters read`;
     if (here) {
       const s = document.getElementById("start");
       s.href = `${here.ch}.html${here.p ? "#" + here.p : ""}`;
@@ -75,14 +83,16 @@ if (!chapter) {
   });
   sync();
 
-  // Remember the place, and mark the chapter read at its end
+  // Remember the place, and mark the chapter read at its end or on going to the next one
+  const markRead = () => {
+    const read = store.get("read", []);
+    if (!read.includes(chapter)) store.set("read", [...read, chapter]);
+  };
+  document.querySelector(".turn a[rel=next]")?.addEventListener("click", markRead);
   const save = () => {
     const r = topRow();
     store.set("here", { ch: chapter, p: scrollY > 100 && r ? r.id : "", label: document.body.dataset.label });
-    if (rows.filter(shown).at(-1).getBoundingClientRect().bottom < innerHeight) {
-      const read = store.get("read", []);
-      if (!read.includes(chapter)) store.set("read", [...read, chapter]);
-    }
+    if (rows.filter(shown).at(-1).getBoundingClientRect().bottom < innerHeight) markRead();
   };
   let t;
   addEventListener("scroll", () => { clearTimeout(t); t = setTimeout(save, 200) }, { passive: true });
