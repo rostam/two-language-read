@@ -2,7 +2,7 @@
 const prefix = window.storePrefix ?? "buddenbrooks.";
 window.store = {
   get(k, d) { try { return JSON.parse(localStorage.getItem(prefix + k)) ?? d } catch { return d } },
-  set(k, v) { try { localStorage.setItem(prefix + k, JSON.stringify(v)) } catch {} },
+  set(k, v) { try { localStorage.setItem(prefix + k, JSON.stringify(v)); return true } catch { return false } },
 };
 window.applyPrefs = () => {
   const d = document.documentElement, edition = d.dataset.edition.split(" ");

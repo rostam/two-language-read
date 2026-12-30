@@ -5,7 +5,8 @@ Read or listen to Thomas Mann's *Buddenbrooks* in German: https://rostam.github.
 - Listen with the voices built into your browser or system, with the current sentence highlighted
 - Change the text size, switch between light and dark
 - Left and right arrow keys turn chapters
-- Your place and finished chapters are remembered in your browser only
+- Select a word, a sentence or a paragraph to add a note; go through them under Notes, and save or load a copy as a file
+- Your place and finished chapters are remembered, and your notes kept, in your browser only
 
 ## How it is made
 

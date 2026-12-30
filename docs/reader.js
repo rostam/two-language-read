@@ -1,3 +1,5 @@
+// Loaded from here so that pages already built and encrypted get it too
+document.head.append(Object.assign(document.createElement("script"), { src: new URL("notes.js", document.currentScript.src) }));
 const root = document.documentElement, chapter = document.body.dataset.chapter;
 
 if (!chapter) {
@@ -101,7 +103,7 @@ if (!chapter) {
 
   // Left and right arrows turn chapters
   addEventListener("keydown", e => {
-    if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey || e.target.closest?.("select")) return;
+    if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey || e.target.closest?.("select") || document.querySelector("dialog[open]")) return;
     const rel = { ArrowLeft: "prev", ArrowRight: "next" }[e.key];
     if (rel) document.querySelector(`.turn a[rel=${rel}]`)?.click();
   });

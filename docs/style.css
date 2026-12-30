@@ -150,3 +150,33 @@ div.row.speaking { background: var(--wash); box-shadow: -1rem 0 0 var(--wash), 1
 .unlock .check { display: flex; gap: .5rem; align-items: center }
 .unlock button { justify-self: start; min-height: 2.75rem; padding: 0 1.2rem; font-size: 1rem; background: var(--tapestry); color: var(--lacquer) }
 .unlock [role=status] { margin: 0; min-height: 1.6em }
+
+/* Notes */
+::highlight(noted) { background-color: rgb(239 198 74 / .38) }
+::highlight(found) { background-color: #efc64a; color: #17302c }
+.add-note { position: absolute; z-index: 2; background: var(--tapestry); border-color: var(--tapestry); color: var(--lacquer); user-select: none; -webkit-user-select: none }
+.add-note:hover, .note-editor .main:hover { background: var(--ink) }
+.start button { min-height: 3rem; margin-inline-start: .75rem; padding: 0 1.2rem; font-size: 1.1rem }
+dialog { width: min(42rem, 100vw - 2rem); max-height: calc(100dvh - 2rem); padding: 1.25rem 1.5rem; overflow: auto; color: var(--ink); background: var(--lacquer); border: 1px solid var(--line); border-top: 6px solid var(--yellow); border-radius: 3px }
+dialog::backdrop { background: rgb(10 25 22 / .5) }
+dialog blockquote { margin: 0; padding-inline-start: .9em; border-inline-start: 3px solid var(--yellow); white-space: pre-line; overflow-wrap: anywhere }
+dialog [role=status] { margin: .5rem 0 }
+dialog [role=status]:empty { display: none }
+.acts { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem .75rem }
+.note-editor { max-width: 34rem }
+.note-editor blockquote { max-height: 30vh; overflow: auto; margin-bottom: 1rem }
+.note-editor textarea { display: block; width: 100%; margin: .25rem 0 .75rem; padding: .6rem .75rem; font: inherit; color: var(--ink); background: none; border: 1px solid var(--soft); border-radius: 3px; resize: vertical }
+.note-editor .main { background: var(--tapestry); border-color: var(--tapestry); color: var(--lacquer) }
+.note-editor .end { margin-inline-start: auto }
+.notes header { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem .75rem }
+.notes h2 { margin: 0 auto 0 0; font-weight: 400; font-size: 1.6rem }
+.notes h3 { margin: 1.75rem 0 0; font-weight: 400; font-size: 1rem; color: var(--soft) }
+.notes input[type=search] { font: inherit; font-size: 1rem; min-height: 2.25rem; min-width: 0; padding: 0 .6rem; color: var(--ink); background: none; border: 1px solid var(--soft); border-radius: 3px }
+.notes article { padding: 1rem 0; border-bottom: 1px solid var(--line) }
+.notes article p { margin: .6rem 0 0; white-space: pre-line; overflow-wrap: anywhere }
+.notes article .acts { margin-top: .75rem }
+.notes time { margin-inline-start: auto; color: var(--soft); font-size: .875rem }
+.notes footer { padding: 1rem 0 0 }
+.notes footer p { margin: 0 0 .75rem }
+@media print { .add-note { display: none } }
+@media (max-width: 44rem) { .notes input[type=search] { order: 1; flex: 1 0 100% } }
